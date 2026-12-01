@@ -1,12 +1,16 @@
 from pathlib import Path
+
 from google import genai
 from google.genai import types
 
-from src.search_jobs.domain.entities.master_cv import MasterCV
 from src.search_jobs.domain.entities.job_analysis import JobAnalysis
+from src.search_jobs.domain.entities.master_cv import MasterCV
 from src.search_jobs.domain.services.evidence_validator import EvidenceValidator
 from src.search_jobs.domain.services.match_scorer import MatchScorer
-from src.search_jobs.infrastructure.ai.gemini.client import get_gemini_client
+from src.search_jobs.infrastructure.ai.gemini.client import (
+    generate_content_with_retry,
+    get_gemini_client,
+)
 from src.search_jobs.infrastructure.config import settings
 
 
@@ -31,7 +35,8 @@ class GeminiJobAnalyzer:
             f"{job_description}\n"
         )
 
-        response = self.client.models.generate_content(
+        response = generate_content_with_retry(
+            self.client,
             model=settings.GEMINI_MODEL,
             contents=user_content,
             config=types.GenerateContentConfig(

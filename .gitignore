@@ -2,6 +2,7 @@
 .env
 .env.local
 *.env
+*.log
 
 # Python
 __pycache__/
@@ -22,6 +23,9 @@ frontend/dist/
 .eslintcache
 
 # Local data & uploads
+data/*
+!data/uploads/
+!data/files/
 data/uploads/*
 data/files/*
 !data/uploads/.gitkeep

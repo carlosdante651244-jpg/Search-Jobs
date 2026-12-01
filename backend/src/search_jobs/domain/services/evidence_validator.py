@@ -1,9 +1,11 @@
+from src.search_jobs.domain.entities.job_analysis import JobAnalysis, RequirementGap
 from src.search_jobs.domain.entities.master_cv import MasterCV
-from src.search_jobs.domain.entities.job_analysis import JobAnalysis
+from src.search_jobs.domain.entities.suggestion import Suggestion
+from src.search_jobs.domain.value_objects.enums import SuggestionAction
 
 
 class EvidenceValidator:
-    """Validates that all evidence IDs cited in the analysis truly exist in the candidate's Master CV."""
+    """Validate that cited evidence IDs exist in the candidate's Master CV."""
 
     @staticmethod
     def collect_valid_ids(cv: MasterCV) -> set[str]:
@@ -38,10 +40,10 @@ class EvidenceValidator:
             else:
                 # If evidence doesn't exist, it wasn't a valid match; move to gaps
                 analysis.gaps.append(
-                    type(analysis.gaps[0] if analysis.gaps else match)(
+                    RequirementGap(
                         requirement=match.requirement,
                         severity="high",
-                        transferable_evidence_ids=[]
+                        transferable_evidence_ids=[],
                     )
                 )
 
@@ -54,4 +56,19 @@ class EvidenceValidator:
             ]
 
         return analysis
+
+    @classmethod
+    def sanitize_suggestions(
+        cls, suggestions: list[Suggestion], cv: MasterCV
+    ) -> list[Suggestion]:
+        valid_ids = cls.collect_valid_ids(cv)
+        return [
+            suggestion
+            for suggestion in suggestions
+            if suggestion.action not in {SuggestionAction.ADD, SuggestionAction.REWRITE}
+            or (
+                bool(suggestion.source_evidence_ids)
+                and all(evidence_id in valid_ids for evidence_id in suggestion.source_evidence_ids)
+            )
+        ]
 
