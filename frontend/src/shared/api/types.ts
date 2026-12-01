@@ -95,12 +95,11 @@ export type SuggestionStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EDITED'
 
 export interface Suggestion {
   id: string
-  session_id: string
   action: SuggestionAction
   section: string
   target_id: string
-  before_text?: string | null
-  after_text?: string | null
+  before?: string | null
+  after?: string | null
   reason: string
   source_evidence_ids: string[]
   keywords_covered: string[]
@@ -127,6 +126,7 @@ export interface CVSession {
   failed_step?: string | null
   error_message?: string | null
   analysis?: JobAnalysis | null
+  suggestions: Suggestion[]
   score_before?: number | null
   score_after?: number | null
   created_at: string

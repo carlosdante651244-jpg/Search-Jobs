@@ -9,16 +9,24 @@ import {
   Loader2,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import { MasterCVHistoryItem, CVSession, JobAnalysis } from '@/shared/api/types'
 import { AnalysisDashboardView } from './AnalysisDashboardView'
+import { SuggestionsView } from './SuggestionsView'
+import { useGenerateSuggestions, useSession } from './application/useSessionSuggestions'
 
 export const CreateCVPage: React.FC = () => {
-  const [step, setStep] = useState<1 | 2>(1)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const sessionId = searchParams.get('session')
+  const [step, setStep] = useState<1 | 2 | 3>(sessionId ? 3 : 1)
   const [jobDescription, setJobDescription] = useState('')
   const [selectedCvId, setSelectedCvId] = useState<string>('')
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [analysisError, setAnalysisError] = useState<string | null>(null)
   const [sessionData, setSessionData] = useState<CVSession | null>(null)
+  const sessionQuery = useSession(sessionId)
+  const generateSuggestions = useGenerateSuggestions(sessionId || '')
+  const activeSession = sessionQuery.data || sessionData
 
   // Fetch available Master CVs from history/database
   const { data: masterCvs, isLoading } = useQuery<MasterCVHistoryItem[]>({
@@ -29,16 +37,10 @@ export const CreateCVPage: React.FC = () => {
       return response.json()
     },
   })
-
-  // Set default selected CV to the most recent one if available
-  React.useEffect(() => {
-    if (masterCvs && masterCvs.length > 0 && !selectedCvId) {
-      setSelectedCvId(masterCvs[0].id)
-    }
-  }, [masterCvs, selectedCvId])
+  const activeCvId = selectedCvId || masterCvs?.[0]?.id || ''
 
   const handleStartAnalysis = async () => {
-    if (!selectedCvId || !jobDescription.trim()) return
+    if (!activeCvId || !jobDescription.trim()) return
 
     setIsAnalyzing(true)
     setAnalysisError(null)
@@ -48,7 +50,7 @@ export const CreateCVPage: React.FC = () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          master_cv_id: selectedCvId,
+          master_cv_id: activeCvId,
           job_description: jobDescription,
         }),
       })
@@ -60,6 +62,7 @@ export const CreateCVPage: React.FC = () => {
 
       const session: CVSession = await response.json()
       setSessionData(session)
+      setSearchParams({ session: session.id })
       setStep(2)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'An error occurred during analysis.'
@@ -69,8 +72,21 @@ export const CreateCVPage: React.FC = () => {
     }
   }
 
-  const analysis: JobAnalysis | undefined = sessionData?.analysis || undefined
-  const matchScore = sessionData?.score_before ?? analysis?.match_score ?? 0
+  const analysis: JobAnalysis | undefined = activeSession?.analysis || undefined
+  const matchScore = activeSession?.score_before ?? analysis?.match_score ?? 0
+
+  const handleGenerateSuggestions = () => {
+    if (!activeSession) return
+    setAnalysisError(null)
+    setStep(3)
+    generateSuggestions.mutate(undefined, {
+      onSuccess: setSessionData,
+      onError: (error) =>
+        setAnalysisError(
+          error instanceof Error ? error.message : 'Could not generate suggestions.'
+        ),
+    })
+  }
 
   return (
     <div className="w-full space-y-8 pb-16">
@@ -97,13 +113,17 @@ export const CreateCVPage: React.FC = () => {
           <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
           <div
             className={`px-3.5 py-1.5 rounded-xl transition ${
-              step === 2 ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-400'
+              step === 2 ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-500'
             }`}
           >
             2. ATS Audit & Match
           </div>
           <ArrowRight className="w-3.5 h-3.5 text-slate-300" />
-          <div className="px-3.5 py-1.5 text-slate-300 cursor-not-allowed">
+          <div
+            className={`px-3.5 py-1.5 rounded-xl transition ${
+              step === 3 ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-500'
+            }`}
+          >
             3. Suggestions (Agent 2)
           </div>
         </div>
@@ -113,6 +133,11 @@ export const CreateCVPage: React.FC = () => {
         <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 flex items-center gap-3">
           <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
           <span>{analysisError}</span>
+        </div>
+      )}
+      {sessionQuery.isError && (
+        <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+          {sessionQuery.error.message}
         </div>
       )}
 
@@ -130,7 +155,7 @@ export const CreateCVPage: React.FC = () => {
             ) : masterCvs && masterCvs.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                 {masterCvs.map((cv) => {
-                  const isSelected = selectedCvId === cv.id
+                  const isSelected = activeCvId === cv.id
                   return (
                     <div
                       key={cv.id}
@@ -201,7 +226,7 @@ export const CreateCVPage: React.FC = () => {
 
             <button
               onClick={handleStartAnalysis}
-              disabled={!jobDescription.trim() || !selectedCvId || isAnalyzing}
+              disabled={!jobDescription.trim() || !activeCvId || isAnalyzing}
               className="inline-flex items-center space-x-2.5 px-7 py-4 bg-indigo-600 text-white rounded-xl text-base font-bold shadow-md hover:bg-indigo-700 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
             >
               {isAnalyzing ? (
@@ -222,12 +247,34 @@ export const CreateCVPage: React.FC = () => {
       )}
 
       {/* STEP 2: AGENT 1 AUDIT & MATCH ANALYSIS */}
-      {step === 2 && analysis && (
+      {step === 2 && analysis && activeSession && (
         <AnalysisDashboardView
           analysis={analysis}
           matchScore={matchScore}
           onBack={() => setStep(1)}
-          onProceed={() => alert('Agent 2 (Advisor) will be wired next in Phase 3!')}
+          onProceed={() => {
+            if (activeSession.status === 'AWAITING_APPROVAL') {
+              setStep(3)
+            } else {
+              handleGenerateSuggestions()
+            }
+          }}
+          proceedLabel={
+            activeSession.status === 'AWAITING_APPROVAL'
+              ? 'Review Suggestions'
+              : generateSuggestions.isPending
+                ? 'Generating Suggestions...'
+                : 'Generate Suggestions'
+          }
+        />
+      )}
+      {step === 3 && analysis && activeSession && (
+        <SuggestionsView
+          session={activeSession}
+          analysis={analysis}
+          onBack={() => setStep(2)}
+          onSessionUpdate={setSessionData}
+          isGenerating={generateSuggestions.isPending}
         />
       )}
     </div>
